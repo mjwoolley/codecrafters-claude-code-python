@@ -8,20 +8,16 @@ from openai import OpenAI
 API_KEY = os.getenv("OPENROUTER_API_KEY")
 BASE_URL = os.getenv("OPENROUTER_BASE_URL", default="https://openrouter.ai/api/v1")
 
+if not API_KEY:
+    raise RuntimeError("OPENROUTER_API_KEY is not set")
 
-def main():
-    p = argparse.ArgumentParser()
-    p.add_argument("-p", required=True)
-    args = p.parse_args()
+client = OpenAI(api_key=API_KEY, base_url=BASE_URL)
 
-    if not API_KEY:
-        raise RuntimeError("OPENROUTER_API_KEY is not set")
 
-    client = OpenAI(api_key=API_KEY, base_url=BASE_URL)
-
-    chat = client.chat.completions.create(
+def call_llm(messages):
+    return client.chat.completions.create(
         model="anthropic/claude-haiku-4.5",
-        messages=[{"role": "user", "content": args.p}],
+        messages=messages,
         tools=[
             {
                 "type": "function",
@@ -43,26 +39,44 @@ def main():
         ],
     )
 
-    if not chat.choices or len(chat.choices) == 0:
-        raise RuntimeError("no choices in response")
+def execute_tool(tool_call):
+    if tool_call.type == "function":
+        function_name = tool_call.function.name
+        arguments = json.loads(tool_call.function.arguments)
 
-    # You can use print statements as follows for debugging, they'll be visible when running tests.
-    print("Logs from your program will appear here!", file=sys.stderr)
+        if function_name == "Read":
+            with open(arguments["file_path"]) as f:
+                return f.read()
+        else:
+            raise RuntimeError(f"Unknown function: {function_name}")
 
-    message = chat.choices[0].message
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("-p", required=True)
+    args = p.parse_args()
 
-    if message.tool_calls:
-        tool_call = message.tool_calls[0]
+    messages = [{"role": "user", "content": args.p}]
 
-        if tool_call.type == "function":
-            function_name = tool_call.function.name
-            arguments = json.loads(tool_call.function.arguments)
+    while True:
+        chat = call_llm(messages)
 
-            if function_name == "Read":
-                with open(arguments["file_path"]) as f:
-                    print(f.read(), end="")
-    else:
-        print(message.content)
+        if not chat.choices or len(chat.choices) == 0:
+            raise RuntimeError("no choices in response")
+
+        # You can use print statements as follows for debugging, they'll be visible when running tests.
+        print("Logs from your program will appear here!", file=sys.stderr)
+
+        message = chat.choices[0].message
+        messages.append({"role": message.role, "content": message.content})
+
+        if message.tool_calls and len(message.tool_calls) > 0:
+            for tool_call in message.tool_calls:
+                result = execute_tool(tool_call)
+                if result is not None:
+                    messages.append({"role": "tool", "tool_call_id": tool_call.id, "content": result})
+        else:
+            print(message.content)
+            break
 
 
 if __name__ == "__main__":
