@@ -67,7 +67,21 @@ def main():
         print("Logs from your program will appear here!", file=sys.stderr)
 
         message = chat.choices[0].message
-        messages.append({"role": message.role, "content": message.content})
+        assistant_message = {"role": message.role, "content": message.content}
+        if message.tool_calls:
+            assistant_message["tool_calls"] = [
+                {
+                    "id": tool_call.id,
+                    "type": tool_call.type,
+                    "function": {
+                        "name": tool_call.function.name,
+                        "arguments": tool_call.function.arguments,
+                    },
+                }
+                for tool_call in message.tool_calls
+                if tool_call.type == "function"
+            ]
+        messages.append(assistant_message)
         print(f"messages: {messages}", file=sys.stderr)
 
         if message.tool_calls and len(message.tool_calls) > 0:
