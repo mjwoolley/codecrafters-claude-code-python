@@ -1,6 +1,7 @@
 import argparse
 import json
 import os
+import subprocess
 import sys
 
 from openai import OpenAI
@@ -53,6 +54,23 @@ TOOLS: list[ChatCompletionFunctionToolParam] = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "Bash",
+            "description": "Execute a shell command",
+            "parameters": {
+                "type": "object",
+                "required": ["command"],
+                "properties": {
+                    "command": {
+                        "type": "string",
+                        "description": "The command to execute",
+                    }
+                },
+            },
+        },
+    },
 ]
 
 
@@ -62,6 +80,7 @@ def call_llm(messages):
         messages=messages,
         tools=TOOLS,
     )
+
 
 def execute_tool(tool_call):
     if tool_call.type == "function":
@@ -79,8 +98,17 @@ def execute_tool(tool_call):
             with open(file_path, "w") as f:
                 f.write(arguments["content"])
             return f"File written successfully to {file_path}"
+        elif function_name == "Bash":
+            result = subprocess.run(
+                arguments["command"],
+                shell=True,
+                capture_output=True,
+                text=True,
+            )
+            return result.stdout + result.stderr
         else:
             raise RuntimeError(f"Unknown function: {function_name}")
+
 
 def main():
     p = argparse.ArgumentParser()
@@ -123,7 +151,13 @@ def main():
                 result = execute_tool(tool_call)
                 print(f"tool result: {result}", file=sys.stderr)
                 if result is not None:
-                    messages.append({"role": "tool", "tool_call_id": tool_call.id, "content": result})
+                    messages.append(
+                        {
+                            "role": "tool",
+                            "tool_call_id": tool_call.id,
+                            "content": result,
+                        }
+                    )
         else:
             print(message.content)
             break
