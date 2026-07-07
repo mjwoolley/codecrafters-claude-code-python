@@ -68,10 +68,13 @@ def main():
 
         message = chat.choices[0].message
         messages.append({"role": message.role, "content": message.content})
+        print(f"message: {message}", file=sys.stderr)
 
         if message.tool_calls and len(message.tool_calls) > 0:
             for tool_call in message.tool_calls:
+                print(f"tool_call: {tool_call}", file=sys.stderr)
                 result = execute_tool(tool_call)
+                print(f"tool result: {result}", file=sys.stderr)
                 if result is not None:
                     messages.append({"role": "tool", "tool_call_id": tool_call.id, "content": result})
         else:
