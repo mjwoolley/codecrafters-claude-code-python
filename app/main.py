@@ -68,7 +68,7 @@ def main():
 
         message = chat.choices[0].message
         messages.append({"role": message.role, "content": message.content})
-        print(f"message: {message}", file=sys.stderr)
+        print(f"messages: {messages}", file=sys.stderr)
 
         if message.tool_calls and len(message.tool_calls) > 0:
             for tool_call in message.tool_calls:
