@@ -13,30 +13,53 @@ if not API_KEY:
 
 client = OpenAI(api_key=API_KEY, base_url=BASE_URL)
 
+TOOLS = [
+    {
+        "type": "function",
+        "function": {
+            "name": "Read",
+            "description": "Read and return the contents of a file",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "file_path": {
+                        "type": "string",
+                        "description": "The path to the file to read",
+                    }
+                },
+                "required": ["file_path"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "Write",
+            "description": "Write content to a file, creating it (and any parent directories) if needed, or overwriting it if it already exists",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "file_path": {
+                        "type": "string",
+                        "description": "The path to the file to write",
+                    },
+                    "content": {
+                        "type": "string",
+                        "description": "The content to write to the file",
+                    },
+                },
+                "required": ["file_path", "content"],
+            },
+        },
+    },
+]
+
 
 def call_llm(messages):
     return client.chat.completions.create(
         model="anthropic/claude-haiku-4.5",
         messages=messages,
-        tools=[
-            {
-                "type": "function",
-                "function": {
-                    "name": "Read",
-                    "description": "Read and return the contents of a file",
-                    "parameters": {
-                        "type": "object",
-                        "properties": {
-                            "file_path": {
-                                "type": "string",
-                                "description": "The path to the file to read",
-                            }
-                        },
-                        "required": ["file_path"],
-                    },
-                },
-            }
-        ],
+        tools=TOOLS,
     )
 
 def execute_tool(tool_call):
@@ -47,6 +70,14 @@ def execute_tool(tool_call):
         if function_name == "Read":
             with open(arguments["file_path"]) as f:
                 return f.read()
+        elif function_name == "Write":
+            file_path = arguments["file_path"]
+            dir_name = os.path.dirname(file_path)
+            if dir_name:
+                os.makedirs(dir_name, exist_ok=True)
+            with open(file_path, "w") as f:
+                f.write(arguments["content"])
+            return f"File written successfully to {file_path}"
         else:
             raise RuntimeError(f"Unknown function: {function_name}")
 
